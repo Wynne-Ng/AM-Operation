@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>亚马逊运营归因决策树 · SOP（详细版）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --navy:#14202E;
+    --navy-2:#1D2E40;
+    --panel:#152332;
+    --panel-line:#2A3E52;
+    --ink:#1B2531;
+    --muted:#586471;
+    --muted-2:#8A95A1;
+    --line:#E4E8EE;
+    --line-soft:#EEF1F5;
+    --bg:#E9EDF2;
+    --surface:#FFFFFF;
+    --brand:#0D9488;
+    --brand-2:#0B7A72;
+    --brand-soft:#E4F3F1;
+    --dim-t:#2F6FBF;   /* 流量 */
+    --dim-t-bg:#EAF1FA;
+    --dim-c:#B9722A;   /* 转化 */
+    --dim-c-bg:#F8EFE4;
+    --dim-a:#7E52AD;   /* 客单价 */
+    --dim-a-bg:#F1EBF8;
+    --warn:#B84A2E;
+    --warn-bg:#FBECE7;
+    --code-txt:#CAD6E2;
+    --code-dim:#7E8FA0;
+    --radius:14px;
+    --radius-sm:9px;
+    --sans:-apple-system,BlinkMacSystemFont,"Space Grotesk","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,"PingFang SC",monospace;
+  }
+
+  *{box-sizing:border-box;}
+  html{-webkit-text-size-adjust:100%;}
+  @media (prefers-reduced-motion: no-preference){ html{scroll-behavior:smooth;} }
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:15.5px;
+    line-height:1.78;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+
+  /* ---------- scroll progress ---------- */
+  #progress{
+    position:fixed; top:0; left:0; height:3px; width:0%;
+    background:linear-gradient(90deg,var(--brand),#38C6BC);
+    z-index:120; transition:width .12s linear;
+  }
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    position:sticky; top:0; z-index:100;
+    display:flex; align-items:center; gap:14px;
+    height:58px; padding:0 20px;
+    background:rgba(255,255,255,.82);
+    backdrop-filter:saturate(180%) blur(10px);
+    border-bottom:1px solid var(--line);
+  }
+  .tb-brand{display:flex; align-items:center; gap:10px; min-width:0;}
+  .tb-mark{
+    width:26px; height:26px; border-radius:7px; flex:0 0 auto;
+    background:var(--navy); position:relative;
+  }
+  .tb-mark::before,.tb-mark::after{
+    content:""; position:absolute; background:var(--brand);
+  }
+  .tb-mark::before{ width:2px; height:12px; left:7px; top:7px; box-shadow:6px 0 0 #E3A648,12px 0 0 #9C6BD6; }
+  .tb-mark::after{ width:2px; height:2px; left:7px; top:16px; border-radius:2px; box-shadow:6px 0 0 var(--brand),12px 0 0 var(--brand); }
+  .tb-title{font-weight:600; font-size:14.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .tb-title small{color:var(--muted-2); font-weight:500; margin-left:6px;}
+  .tb-actions{margin-left:auto; display:flex; gap:8px; align-items:center;}
+  .btn{
+    font-family:var(--sans); font-size:13px; font-weight:500;
+    display:inline-flex; align-items:center; gap:6px;
+    padding:7px 13px; border-radius:8px; cursor:pointer;
+    border:1px solid var(--line); background:#fff; color:var(--ink);
+    transition:background .15s,border-color .15s,color .15s;
+  }
+  .btn:hover{border-color:var(--brand); color:var(--brand-2);}
+  .btn svg{width:14px; height:14px;}
+  .menu-btn{display:none;}
+
+  /* ---------- layout ---------- */
+  .layout{
+    display:grid; grid-template-columns:272px minmax(0,1fr);
+    gap:26px; max-width:1560px; margin:0 auto; padding:26px 24px 80px;
+    align-items:start;
+  }
+
+  /* ---------- sidebar ---------- */
+  .sidebar{
+    position:sticky; top:78px;
+    max-height:calc(100vh - 100px); overflow-y:auto;
+    background:var(--navy); color:#DCE4EC;
+    border-radius:var(--radius); padding:18px 12px 20px;
+    scrollbar-width:thin; scrollbar-color:#33465b transparent;
+  }
+  .sidebar::-webkit-scrollbar{width:7px;}
+  .sidebar::-webkit-scrollbar-thumb{background:#33465b; border-radius:4px;}
+  .nav-cap{
+    font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+    color:#6E7F90; font-weight:600; padding:6px 12px 4px;
+    font-family:var(--mono);
+  }
+  .nav-cap:not(:first-child){margin-top:10px;}
+  .nav-item{
+    display:flex; align-items:baseline; gap:11px;
+    padding:7px 12px; border-radius:8px;
+    color:#AEB9C4; text-decoration:none; font-size:13.5px;
+    line-height:1.35; transition:background .13s,color .13s;
+  }
+  .nav-item:hover{background:#1E2F41; color:#EAF0F5;}
+  .nav-num{
+    font-family:var(--mono); font-size:11.5px; font-weight:500;
+    color:#61717F; flex:0 0 22px; text-align:right;
+  }
+  .nav-item.active{background:var(--brand); color:#fff;}
+  .nav-item.active .nav-num{color:rgba(255,255,255,.7);}
+
+  /* ---------- content card ---------- */
+  .content{
+    background:var(--surface); border-radius:var(--radius);
+    padding:44px 40px 52px; min-width:0;
+    box-shadow:0 1px 2px rgba(20,32,46,.04),0 10px 30px -18px rgba(20,32,46,.18);
+  }
+
+  /* ---------- hero ---------- */
+  .hero{border-bottom:1px solid var(--line); padding-bottom:26px; margin-bottom:8px;}
+  .eyebrow{
+    font-family:var(--mono); font-size:12px; font-weight:500;
+    letter-spacing:.16em; text-transform:uppercase; color:var(--brand-2);
+    display:inline-block; margin-bottom:12px;
+  }
+  h1{
+    font-size:clamp(1.85rem,3.4vw,2.5rem); line-height:1.18;
+    margin:0 0 12px; font-weight:700; letter-spacing:-.01em;
+  }
+  .hero-lead{color:var(--muted); font-size:15px; max-width:60ch; margin:0 0 20px;}
+  .hero-lead b{color:var(--ink); font-weight:600;}
+  .meta{display:flex; flex-wrap:wrap; gap:10px;}
+  .meta span{
+    display:inline-flex; align-items:center; gap:7px;
+    font-size:12.5px; color:var(--muted);
+    background:var(--line-soft); border:1px solid var(--line);
+    padding:5px 11px; border-radius:20px;
+  }
+  .meta b{color:var(--ink); font-weight:600; font-family:var(--mono); font-size:12px;}
+  .meta .blank{color:var(--muted-2); font-family:var(--mono); letter-spacing:.05em;}
+
+  /* legend */
+  .legend{display:flex; flex-wrap:wrap; gap:8px; margin-top:18px;}
+  .legend .dim{cursor:default;}
+  .legend-lead{font-size:12.5px; color:var(--muted-2); align-self:center; margin-right:2px;}
+
+  /* ---------- sections ---------- */
+  .sec{padding-top:42px; scroll-margin-top:78px;}
+  .sec-head{display:flex; align-items:center; gap:14px; margin-bottom:18px;}
+  .sec-num{
+    font-family:var(--mono); font-weight:600; font-size:13px;
+    color:#fff; background:var(--navy);
+    min-width:30px; height:30px; border-radius:8px;
+    display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto;
+  }
+  .sec-num.appx{background:var(--brand);}
+  .sec h2{font-size:1.42rem; margin:0; font-weight:650; letter-spacing:-.01em; line-height:1.3;}
+  .sec h2 .dim{margin-left:10px; vertical-align:middle;}
+  .sec h3{
+    font-size:1.08rem; font-weight:650; margin:30px 0 12px;
+    display:flex; align-items:center; gap:9px;
+  }
+  .sec h3 .tag{
+    font-family:var(--mono); font-size:11px; color:var(--brand-2);
+    background:var(--brand-soft); padding:2px 8px; border-radius:6px; font-weight:500;
+  }
+  .sec p{margin:0 0 14px;}
+  .sec p.note-inline{color:var(--muted); font-size:14px;}
+
+  /* dimension badges */
+  .dim{
+    font-size:12px; font-weight:600; font-family:var(--sans);
+    padding:2px 9px; border-radius:20px; white-space:nowrap;
+    display:inline-flex; align-items:center; gap:5px;
+  }
+  .dim::before{content:""; width:6px; height:6px; border-radius:50%; background:currentColor;}
+  .dim--t{color:var(--dim-t); background:var(--dim-t-bg);}
+  .dim--c{color:var(--dim-c); background:var(--dim-c-bg);}
+  .dim--a{color:var(--dim-a); background:var(--dim-a-bg);}
+
+  /* ---------- formula block ---------- */
+  .formula{
+    background:var(--navy); color:var(--code-txt);
+    border-radius:var(--radius-sm); padding:20px 22px; margin:6px 0 16px;
+    font-family:var(--mono); font-size:15px; text-align:center; letter-spacing:.02em;
+    border-left:3px solid var(--brand);
+  }
+  .formula b{color:#fff; font-weight:600;}
+  .formula .op{color:var(--brand); padding:0 4px;}
+  .formula .cap{display:block; font-family:var(--sans); font-size:12px; color:var(--code-dim); margin-top:10px; letter-spacing:0;}
+
+  /* ---------- schematic / tree panel ---------- */
+  .schematic{
+    background:var(--panel); border-radius:var(--radius-sm);
+    border-left:3px solid var(--brand);
+    margin:10px 0 18px; overflow:hidden;
+  }
+  .schematic .sch-cap{
+    font-family:var(--mono); font-size:11px; letter-spacing:.12em; text-transform:uppercase;
+    color:var(--code-dim); padding:11px 18px 0; display:flex; align-items:center; gap:8px;
+  }
+  .schematic pre{
+    margin:0; padding:14px 18px 18px; overflow-x:auto;
+    font-family:var(--mono); font-size:12.5px; line-height:1.62; color:var(--code-txt);
+    scrollbar-width:thin;
+  }
+  .schematic.big{border-left-color:#38C6BC;}
+
+  /* ---------- flow chips ---------- */
+  .flow{display:flex; flex-wrap:wrap; align-items:center; gap:8px 4px; margin:4px 0 18px;}
+  .flow .chip{
+    font-size:13px; font-weight:500; padding:7px 13px; border-radius:8px;
+    background:var(--line-soft); border:1px solid var(--line); color:var(--ink);
+  }
+  .flow .chip.k{background:var(--brand-soft); border-color:#BFE4DF; color:var(--brand-2);}
+  .flow .arw{color:var(--muted-2); font-family:var(--mono); font-size:14px; padding:0 1px;}
+
+  /* ---------- tables ---------- */
+  .tw{overflow-x:auto; margin:6px 0 18px; border:1px solid var(--line); border-radius:var(--radius-sm);}
+  .tw::-webkit-scrollbar{height:8px;}
+  .tw::-webkit-scrollbar-thumb{background:#cdd5df; border-radius:4px;}
+  table{width:100%; border-collapse:collapse; font-size:13.5px; line-height:1.6; min-width:520px;}
+  thead th{
+    background:#F4F6F9; text-align:left; font-weight:600; color:var(--ink);
+    padding:11px 14px; border-bottom:2px solid #DDE3EA; white-space:nowrap;
+    position:relative;
+  }
+  tbody td{padding:11px 14px; border-bottom:1px solid var(--line-soft); vertical-align:top;}
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr:nth-child(even){background:#FAFBFC;}
+  tbody td:first-child{font-weight:600; color:var(--ink); white-space:nowrap;}
+  .t-wide tbody td:first-child{white-space:normal;}
+  td .ord{
+    font-family:var(--mono); font-size:11px; color:#fff; background:var(--navy);
+    width:20px; height:20px; border-radius:6px; display:inline-flex;
+    align-items:center; justify-content:center; margin-right:2px;
+  }
+  code.k{font-family:var(--mono); font-size:12.5px; background:var(--line-soft); padding:1px 6px; border-radius:5px; color:var(--brand-2);}
+
+  /* ---------- callouts ---------- */
+  .call{
+    display:flex; gap:12px; padding:14px 16px; margin:8px 0 18px;
+    border-radius:var(--radius-sm); border:1px solid var(--line);
+    background:#FAFBFC; font-size:14px; line-height:1.7;
+  }
+  .call .ic{flex:0 0 auto; font-size:15px; line-height:1.5;}
+  .call.tip{background:var(--brand-soft); border-color:#C4E6E1;}
+  .call.tip .ic{color:var(--brand-2);}
+  .call.warn{background:var(--warn-bg); border-color:#F0CFC5;}
+  .call.warn .ic{color:var(--warn);}
+  .call b{font-weight:650;}
+
+  /* ---------- plain lists ---------- */
+  ul.plain{margin:6px 0 18px; padding-left:0; list-style:none;}
+  ul.plain>li{position:relative; padding:6px 0 6px 24px;}
+  ul.plain>li::before{
+    content:""; position:absolute; left:6px; top:14px;
+    width:6px; height:6px; border-radius:50%; background:var(--brand);
+  }
+  ol.steps{margin:6px 0 18px; padding-left:0; list-style:none; counter-reset:st;}
+  ol.steps>li{position:relative; padding:8px 0 8px 40px; counter-increment:st; line-height:1.7;}
+  ol.steps>li::before{
+    content:counter(st); position:absolute; left:0; top:8px;
+    font-family:var(--mono); font-size:12px; font-weight:600; color:#fff;
+    width:26px; height:26px; border-radius:8px; background:var(--navy);
+    display:flex; align-items:center; justify-content:center;
+  }
+  ol.steps>li b{color:var(--ink);}
+
+  /* ---------- checklist ---------- */
+  .checklist{margin:6px 0 12px; padding:0; list-style:none;}
+  .checklist li{
+    display:flex; align-items:flex-start; gap:11px; padding:8px 4px;
+    border-bottom:1px dashed var(--line); cursor:pointer; user-select:none;
+    font-size:14px; transition:color .12s;
+  }
+  .checklist li:last-child{border-bottom:none;}
+  .box{
+    flex:0 0 auto; width:19px; height:19px; border-radius:6px; margin-top:2px;
+    border:2px solid #C4CDD6; background:#fff; position:relative; transition:all .15s;
+  }
+  .checklist li.done .box{background:var(--brand); border-color:var(--brand);}
+  .checklist li.done .box::after{
+    content:""; position:absolute; left:5px; top:1px; width:5px; height:10px;
+    border:solid #fff; border-width:0 2px 2px 0; transform:rotate(45deg);
+  }
+  .checklist li.done .txt{color:var(--muted-2); text-decoration:line-through;}
+
+  /* ---------- template block ---------- */
+  .template{position:relative; margin:8px 0 18px;}
+  .template pre{
+    background:var(--panel); color:var(--code-txt); border-radius:var(--radius-sm);
+    padding:18px 20px; margin:0; overflow-x:auto;
+    font-family:var(--mono); font-size:13px; line-height:1.85;
+    border-left:3px solid var(--brand);
+  }
+  .template .lbl{color:#8FB4D6;}
+  .copy-btn{
+    position:absolute; top:10px; right:10px;
+    font-size:12px; padding:5px 11px; border-radius:7px; cursor:pointer;
+    background:rgba(255,255,255,.08); color:#CAD6E2; border:1px solid rgba(255,255,255,.14);
+    font-family:var(--sans); transition:background .15s;
+  }
+  .copy-btn:hover{background:rgba(255,255,255,.16);}
+
+  .footer-note{
+    margin-top:46px; padding-top:22px; border-top:1px solid var(--line);
+    font-size:13px; color:var(--muted-2); line-height:1.7;
+  }
+
+  /* mobile overlay */
+  .overlay{
+    display:none; position:fixed; inset:0; background:rgba(15,23,32,.42);
+    z-index:98; opacity:0; transition:opacity .2s;
+  }
+  .overlay.show{display:block; opacity:1;}
+
+  /* ---------- responsive ---------- */
+  @media (max-width:900px){
+    .layout{grid-template-columns:1fr; gap:0; padding:16px 14px 60px;}
+    .menu-btn{display:inline-flex;}
+    .sidebar{
+      position:fixed; top:0; left:0; bottom:0; z-index:99;
+      width:276px; max-height:none; border-radius:0 var(--radius) var(--radius) 0;
+      transform:translateX(-102%); transition:transform .24s ease;
+      padding-top:20px;
+    }
+    .sidebar.open{transform:translateX(0);}
+    .content{padding:26px 20px 40px;}
+    h1{font-size:1.7rem;}
+    .sec h2{font-size:1.25rem;}
+    .content{border-radius:12px;}
+  }
+  @media (max-width:520px){
+    body{font-size:15px;}
+    .content{padding:22px 15px 34px;}
+    .tb-title small{display:none;}
+    .formula{font-size:13px; padding:16px;}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none !important; scroll-behavior:auto !important;}
+  }
+
+  /* ---------- print ---------- */
+  @media print{
+    body{background:#fff; font-size:11pt; line-height:1.5;}
+    #progress,.topbar,.sidebar,.overlay{display:none !important;}
+    .layout{display:block; max-width:none; padding:0;}
+    .content{box-shadow:none; border-radius:0; padding:0;}
+    .schematic,.formula,.template pre{background:#f4f5f7 !important; color:#111 !important; border-color:#999 !important;}
+    .schematic pre,.template pre,.formula{color:#111 !important;}
+    .schematic .sch-cap,.formula .cap{color:#555 !important;}
+    .sec{page-break-inside:avoid; padding-top:20px;}
+    .tw,table{page-break-inside:auto;}
+    tr{page-break-inside:avoid;}
+    .copy-btn,.menu-btn{display:none !important;}
+    a{color:inherit; text-decoration:none;}
+    .sec-num,ol.steps>li::before,.nav-num{color:#fff !important; -webkit-print-color-adjust:exact; print-color-adjust:exact;}
+    .formula,.schematic,.dim,thead th,tbody tr:nth-child(even){-webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  }
+
+  /* ---------- §12 target planner ---------- */
+  .calc{border:1px solid var(--line); border-radius:var(--radius-sm); overflow:hidden; margin:8px 0 16px;}
+  .calc-grid{display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:18px; background:#F7F9FB; border-bottom:1px solid var(--line);}
+  .calc-field{display:flex; flex-direction:column; gap:6px;}
+  .calc-field label{font-size:12.5px; color:var(--muted); font-weight:500;}
+  .calc-field input{
+    font-family:var(--mono); font-size:15px; color:var(--ink);
+    padding:9px 12px; border:1px solid var(--line); border-radius:7px; background:#fff;
+    width:100%; box-sizing:border-box; -moz-appearance:textfield;
+  }
+  .calc-field input:focus{outline:none; border-color:var(--brand); box-shadow:0 0 0 3px var(--brand-soft);}
+  .calc-out{background:var(--navy); padding:6px 20px;}
+  .calc-row{
+    display:flex; justify-content:space-between; align-items:center; gap:12px;
+    padding:10px 0; border-bottom:1px solid var(--panel-line); font-size:14px; color:var(--code-txt);
+  }
+  .calc-row:last-child{border-bottom:none;}
+  .calc-row.hl span:first-child{color:#fff; font-weight:600;}
+  .calc-val{font-family:var(--mono); font-weight:600; color:#EAF0F5; font-size:14.5px; white-space:nowrap; text-align:right;}
+  .calc-row.hl .calc-val{color:#4FD6C9; font-size:16px;}
+  .calc-warn{font-size:12.5px; color:var(--warn); line-height:1.5;}
+  .calc-warn:not(:empty){padding:11px 20px; background:var(--warn-bg); border-top:1px solid #F0D6CD;}
+  @media(max-width:560px){ .calc-grid{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<div id="progress"></div>
+
+<header class="topbar">
+  <button class="btn menu-btn" id="menuBtn" aria-label="打开目录">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <div class="tb-brand">
+    <span class="tb-mark" aria-hidden="true"></span>
+    <span class="tb-title">亚马逊运营归因决策树 <small>SOP · 详细版</small></span>
+  </div>
+</header>
+
+<div class="overlay" id="overlay"></div>
+
+<div class="layout">
+  <!-- ===================== SIDEBAR ===================== -->
+  <nav class="sidebar" id="sidebar" aria-label="目录">
+    <div class="nav-cap">正文</div>
+    <a class="nav-item" href="#s0"><span class="nav-num">00</span><span class="nav-txt">如何使用本文档</span></a>
+    <a class="nav-item" href="#s1"><span class="nav-num">01</span><span class="nav-txt">核心逻辑 · 公式</span></a>
+    <a class="nav-item" href="#s2"><span class="nav-num">02</span><span class="nav-txt">启动条件</span></a>
+    <a class="nav-item" href="#s3"><span class="nav-num">03</span><span class="nav-txt">前置准备四步</span></a>
+    <a class="nav-item" href="#s4"><span class="nav-num">04</span><span class="nav-txt">主干决策树</span></a>
+    <a class="nav-item" href="#s5"><span class="nav-num">05</span><span class="nav-txt">流量归因</span></a>
+    <a class="nav-item" href="#s6"><span class="nav-num">06</span><span class="nav-txt">转化率归因</span></a>
+    <a class="nav-item" href="#s7"><span class="nav-num">07</span><span class="nav-txt">客单价归因</span></a>
+    <a class="nav-item" href="#s8"><span class="nav-num">08</span><span class="nav-txt">广告归因</span></a>
+    <a class="nav-item" href="#s9"><span class="nav-num">09</span><span class="nav-txt">外部因素清单</span></a>
+    <a class="nav-item" href="#s10"><span class="nav-num">10</span><span class="nav-txt">场景速查表</span></a>
+    <a class="nav-item" href="#s11"><span class="nav-num">11</span><span class="nav-txt">新人高频误区</span></a>
+    <a class="nav-item" href="#s12"><span class="nav-num">12</span><span class="nav-txt">目标规划 · 计算器</span></a>
+    <div class="nav-cap">附录</div>
+    <a class="nav-item" href="#sA"><span class="nav-num">A</span><span class="nav-txt">数据源清单</span></a>
+    <a class="nav-item" href="#sB"><span class="nav-num">B</span><span class="nav-txt">指标与参考阈值</span></a>
+    <a class="nav-item" href="#sC"><span class="nav-num">C</span><span class="nav-txt">术语表</span></a>
+    <a class="nav-item" href="#sD"><span class="nav-num">D</span><span class="nav-txt">归因结论记录模板</span></a>
+  </nav>
+
+  <!-- ===================== CONTENT ===================== -->
+  <main class="content">
+    <!-- HERO -->
+    <div class="hero">
+      <span class="eyebrow">Amazon Ops · Attribution SOP</span>
+      <h1>亚马逊运营归因决策树</h1>
+      <p class="hero-lead">当店铺或 Listing 出现<b>销量、流量、转化、广告</b>等异常波动时，按本决策树<b>系统化定位根因</b>，避免"拍脑袋"和"头痛医头"。适用于运营新人上手、老运营复盘对照、团队 SOP 沉淀。</p>
+      <div class="meta">
+        <span>版本&nbsp;<b>v1.0</b></span>
+        <span>维护人&nbsp;<b>Wynne</b></span>
+        <span>更新日期&nbsp;<b>2026/7/6</b></span>
+      </div>
+      <div class="legend">
+        <span class="legend-lead">三大归因维度贯穿全文：</span>
+        <span class="dim dim--t">流量 Sessions</span>
+        <span class="dim dim--c">转化率 CVR</span>
+        <span class="dim dim--a">客单价 AOV</span>
+      </div>
+    </div>
+
+    <!-- §0 -->
+    <section class="sec" id="s0">
+      <div class="sec-head"><span class="sec-num">00</span><h2>如何使用本文档</h2></div>
+      <p>遇到异常时，按下面顺序走，<b>不要跳步</b>：</p>
+      <div class="flow">
+        <span class="chip k">启动条件 §2</span><span class="arw">→</span>
+        <span class="chip k">前置准备四步 §3</span><span class="arw">→</span>
+        <span class="chip k">主干决策树 §4</span><span class="arw">→</span>
+        <span class="chip">分层排查 §5–§8</span><span class="arw">→</span>
+        <span class="chip">得出根因</span><span class="arw">→</span>
+        <span class="chip">执行动作</span><span class="arw">→</span>
+        <span class="chip">填记录模板 附录D</span>
+      </div>
+      <h3>核心心法三条</h3>
+      <ol class="steps">
+        <li><b>先定维度，再查细节。</b>任何销售额变化，必然落在"流量 / 转化 / 客单价"三者之一或组合，先锁维度再深挖。</li>
+        <li><b>先外后内、先便宜后昂贵。</b>先排除大盘 / 季节 / 系统等外部因素，内部排查从"看一眼就能判断"的项开始，逐步深入。</li>
+        <li><b>控制变量。</b>所有对比都要控制时间、促销、竞争等干扰项，否则归因必错。</li>
+      </ol>
+    </section>
+
+    <!-- §1 -->
+    <section class="sec" id="s1">
+      <div class="sec-head"><span class="sec-num">01</span><h2>核心逻辑：先懂公式，再看树</h2></div>
+      <h3><span class="tag">1.1</span>核心恒等式</h3>
+      <div class="formula">
+        <b>销售额</b><span class="op">=</span>流量(Sessions)<span class="op">×</span>转化率(CVR)<span class="op">×</span>客单价(AOV)<br>
+        <b>销量(件数)</b><span class="op">=</span>流量(Sessions)<span class="op">×</span>转化率(CVR)
+        <span class="cap">业务报告中：转化率 = Unit Session Percentage = Units Ordered ÷ Sessions；客单价 = 销售额 ÷ Units Ordered（件单价，与转化率口径一致，恒等式才成立）</span>
+      </div>
+      <div class="call warn"><span class="ic">▲</span><div><b>别选错列</b>：分子用的是 <b>Units Ordered（中文列名"已订购商品数量"，即订购件数）</b>，<b>不是</b> <b>Total Order Items（中文列名"订单商品数量"，是订单项数）</b>——两列名字极像，是新人最容易拿错的地方。</div></div>
+      <div class="call"><span class="ic">›</span><div><b>两条式子的关系</b>：客单价只决定"每件卖多少钱"，不改变"卖出多少件"——<b>销量只由 流量 × 转化率 决定</b>。这条既用于倒推诊断（本文档主线），也能<b>正着用</b>做目标规划——见 <a href="#s12" style="color:var(--brand-2);font-weight:600;text-decoration:none">§12 目标规划与反向拆解</a>。</div></div>
+      <h3><span class="tag">1.2</span>三大维度再拆解</h3>
+      <div class="tw">
+        <table class="t-wide">
+          <thead><tr><th>维度</th><th>拆解</th><th>受什么影响</th></tr></thead>
+          <tbody>
+            <tr><td><span class="dim dim--t">流量</span></td><td>自然流量 + 广告流量 + 站外流量 + 关联流量</td><td>关键词排名、BSR、广告投放、Listing 是否被降权/下架、大盘与季节</td></tr>
+            <tr><td><span class="dim dim--c">转化率</span></td><td>页面访客最终下单的比例</td><td>价格、Buy Box、评分评论、主图/Listing 质量、库存配送、竞品动作</td></tr>
+            <tr><td><span class="dim dim--a">客单价</span></td><td>每件平均金额（件单价 = 销售额 ÷ Units Ordered）</td><td>定价、促销/优惠券深度、变体销售结构、多件购买/捆绑</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3><span class="tag">1.3</span>一个大前提</h3>
+      <div class="call tip"><span class="ic">◆</span><div><b>销售额变化 = 流量变化 × 转化变化 × 客单价变化。</b>排查第一步永远是：把这三者的数据拉出来，看<b>是谁在动</b>。三者都不动，销售额不可能动。</div></div>
+    </section>
+
+    <!-- §2 -->
+    <section class="sec" id="s2">
+      <div class="sec-head"><span class="sec-num">02</span><h2>启动条件（什么时候用这套 SOP）</h2></div>
+      <p>出现以下任一情况即启动排查：</p>
+      <ul class="plain">
+        <li>单品或全店<b>销量骤降 / 缓慢下滑</b></li>
+        <li><b>流量（Sessions）</b>明显下降</li>
+        <li><b>转化率</b>明显下降</li>
+        <li><b>广告 ACOS</b> 突然飙升，或广告花费异常</li>
+        <li>广告出单变差、曝光或点击骤降</li>
+        <li><b>关键词排名 / BSR</b> 明显下滑</li>
+        <li>常规复盘中发现指标偏离预期（也可主动用本树做健康检查）</li>
+      </ul>
+    </section>
+
+    <!-- §3 -->
+    <section class="sec" id="s3">
+      <div class="sec-head"><span class="sec-num">03</span><h2>排查前置准备（四步，缺一不可）</h2></div>
+
+      <h3><span class="tag">Step 1</span>确定对比基准（控制变量）</h3>
+      <div class="tw">
+        <table class="t-wide">
+          <thead><tr><th>对比方式</th><th>说明</th><th>注意</th></tr></thead>
+          <tbody>
+            <tr><td>环比</td><td>与前一天 / 前一周 / 前一段同长度周期比</td><td>对齐"工作日 vs 周末"，周末流量结构天然不同</td></tr>
+            <tr><td>同比</td><td>与去年同期比</td><td>用于判断季节性，尤其大促、节日品类</td></tr>
+            <tr><td>剔除促销日</td><td>把 Prime Day、黑五网一、会员日等异常高峰单独拎出</td><td>否则"促销后回落"会被误判为"下滑"</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="call"><span class="ic">›</span><div>一句话：<b>没有干净的对比基准，就没有可靠的归因。</b></div></div>
+
+      <h3><span class="tag">Step 2</span>判断影响范围（全店 vs 单品）</h3>
+      <div class="schematic">
+        <div class="sch-cap">range&nbsp;check</div>
+<pre>全店多个 ASIN 同时异常  →  优先怀疑"系统性原因"
+        ├─ 账户健康 / Policy 违规 / 批量 Listing 被降权
+        ├─ 大盘或季节整体下行
+        ├─ 亚马逊系统 / 前台故障
+        ├─ 批量断货、物流 / 仓储问题（如 IPI 低触发限制）
+        └─ 竞争格局整体变化（新对手集中入场、行业价格战）
+
+单个 ASIN 异常  →  聚焦该 Listing 的  流量 / 转化 / 客单价</pre>
+      </div>
+
+      <h3><span class="tag">Step 3</span>判断变化形态（突降 vs 缓降）—— 极高效的分流器</h3>
+      <div class="tw">
+        <table class="t-wide">
+          <thead><tr><th>形态</th><th>特征</th><th>高概率原因（"先查这些"）</th></tr></thead>
+          <tbody>
+            <tr><td>突降<br><span style="font-weight:400;color:var(--muted);font-size:12.5px">1~2 天断崖</span></td><td>曲线出现明显拐点</td><td><b>"开关型"原因：</b>断货、Buy Box 丢失、广告暂停/超预算、Listing 被下架或降权、价格改错、被恶意跟卖、竞品闪促、违规扣分</td></tr>
+            <tr><td>缓降<br><span style="font-weight:400;color:var(--muted);font-size:12.5px">持续走低</span></td><td>曲线缓慢下行</td><td><b>"趋势型"原因：</b>自然排名逐步下滑、评分累积走低、竞争加剧、季节性、Listing 老化、评论增速被反超</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="call tip"><span class="ic">◆</span><div>新人第一反应就该问自己：<b>这是"突降"还是"缓降"？</b> 两者排查路径完全不同。</div></div>
+
+      <h3><span class="tag">Step 4</span>先排除外部 / 系统性因素</h3>
+      <p class="note-inline">在深挖内部前，先花 5 分钟过一遍 <a href="#s9" style="color:var(--brand-2);font-weight:600;text-decoration:none">§9 外部因素清单</a>。很多"事故"其实是季节、大盘或平台问题，内部再怎么优化也没用。</p>
+    </section>
+
+    <!-- §4 -->
+    <section class="sec" id="s4">
+      <div class="sec-head"><span class="sec-num">04</span><h2>归因决策树 · 主干</h2></div>
+      <p>完成前置四步后，沿下树逐层定位。左侧是"现象判断"，右侧箭头指向"去哪一节详查"。</p>
+      <div class="schematic big">
+        <div class="sch-cap">decision&nbsp;tree&nbsp;·&nbsp;trunk</div>
+<pre>【异常出现】
+   │
+   ├─ 先看范围：全店多 ASIN？ ──是──►  系统性排查（§3-Step2 + §9）
+   │                          │
+   │                          否
+   │                          ▼
+   ├─ 拉出三维数据：流量 / 转化率 / 客单价，看谁在动
+   │
+   ├─►  流量(Sessions)下降 ？
+   │        │
+   │        ├─ 广告 Sessions 正常，自然部分掉 ──►  §5.1 自然流量归因
+   │        ├─ 广告 Sessions 掉 ──────────────►  §5.2 广告流量归因
+   │        └─ 站外 / 关联来源变化 ────────────►  §5.3 站外与关联流量
+   │
+   ├─►  流量基本没变，但转化率(CVR)下降 ？ ──────►  §6 转化率归因
+   │        （按"快→深"顺序：Buy Box → 价格 → 评分评论
+   │          → 主图/Listing → 库存配送 → Coupon → 竞品 → 季节 → 变体）
+   │
+   ├─►  订单量没变，但销售额变了(客单价 AOV 动) ？ ►  §7 客单价归因
+   │        （定价 / 促销折扣 / 变体结构 / 多件购买）
+   │
+   └─►  广告数据异常（ACoS 飙升 / 花费激增没产出 / 曝光·点击·CTR·CVR 波动）？ ►  §8 广告归因专章
+            （曝光→点击→转化→销售额→ACoS 逐层拆，先确认归因是否成熟）</pre>
+      </div>
+    </section>
+
+    <!-- §5 -->
+    <section class="sec" id="s5">
+      <div class="sec-head"><span class="sec-num">05</span><h2>第一层：流量归因 <span class="dim dim--t">流量</span></h2></div>
+      <p class="note-inline">判断入口：<b>Sessions 下降</b>。先用业务报告区分"自然 Sessions"与"广告 Sessions"哪个在掉。</p>
+
+      <h3><span class="tag">5.1</span>自然流量归因</h3>
+      <p class="note-inline"><b>现象：</b>广告 Sessions 正常，但总 Sessions 下降 → 自然流量出问题。</p>
+      <div class="tw">
+        <table class="t-wide">
+          <thead><tr><th>排查项</th><th>看什么 / 怎么查</th><th>常用工具</th><th>判断信号</th><th>对应动作</th></tr></thead>
+          <tbody>
+            <tr><td>关键词自然排名</td><td>主力大词的自然排名走势</td><td>卖家精灵 / Helium10 Cerebro / 品牌分析 SQP</td><td>核心词排名明显下滑、跌出首页</td><td>补索引、优化 Listing 相关性、自然位加广告卡位</td></tr>
+            <tr><td>BSR 排名</td><td>大类 / 小类 BSR 走势</td><td>Keepa / 前台</td><td>BSR 掉出常态区间</td><td>结合流量转化整体拉升，冲销量回排名</td></tr>
+            <tr><td>Listing 状态</td><td>是否被下架 / 静默 / 降权</td><td>后台 Listing 状态、账户健康</td><td>出现 Suppressed、Inactive、类目变动</td><td>修复合规问题、申诉恢复</td></tr>
+            <tr><td>关键词索引</td><td>用 "ASIN + 关键词" 在前台搜是否出现</td><td>前台手动 / 工具反查</td><td>核心词索引丢失</td><td>通过后台埋词 / ST 报告补索引</td></tr>
+            <tr><td>变体是否被拆</td><td>评分数、Review 数是否突然变化</td><td>Keepa 评论历史</td><td>变体被拆导致评论 / 流量分流</td><td>申请合并变体、恢复聚合</td></tr>
+            <tr><td>大盘 / 季节</td><td>品类整体搜索热度、去年同期</td><td>Google Trends / 品类榜 / 同比</td><td>全品类同步走低</td><td>判为外部因素，调整预期与节奏（§9）</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3><span class="tag">5.2</span>广告流量归因</h3>
+      <p class="note-inline"><b>现象：</b>广告 Sessions / 曝光 / 点击下降，或 ACOS 异常。</p>
+      <div class="call"><span class="ic">›</span><div>本节是"流量视角"的<b>快速版</b>，聚焦广告为什么<b>没量 / 曝光掉</b>。点击、转化、CPC、ACoS、花费产出等完整广告漏斗，见 <a href="#s8" style="color:var(--brand-2);font-weight:600;text-decoration:none">§8 广告归因专章</a>。</div></div>
+      <div class="tw">
+        <table class="t-wide">
+          <thead><tr><th>排查项</th><th>看什么 / 怎么查</th><th>判断信号</th><th>对应动作</th></tr></thead>
+          <tbody>
+            <tr><td>预算是否受限</td><td>广告活动是否每天很早花完预算，或预算被下调</td><td>出现 "Out of budget" 提示、当天早早停投</td><td>提高预算 / 均衡分时</td></tr>
+            <tr><td>竞价是否偏低</td><td>搜索顶部展示份额（Top-of-Search IS）走势</td><td>展示份额下降、掉出优质广告位</td><td>提高竞价 / 调整位置竞价加成</td></tr>
+            <tr><td>活动状态</td><td>Campaign 是否被暂停、归档、到达结束日期</td><td>状态非 Delivering</td><td>恢复投放 / 更新结束日期</td></tr>
+            <tr><td>广告是否被拒</td><td>广告审核状态</td><td>状态 Rejected</td><td>排查违规原因、重新提交</td></tr>
+            <tr><td>Listing 是否合格</td><td>断货 / 丢失 Buy Box 会导致广告不投放</td><td>无 Buy Box、库存为 0</td><td>补库存、抢回 Buy Box（见 §6）</td></tr>
+            <tr><td>竞争加剧</td><td>CPC 走势、同类目大促抢量</td><td>CPC 明显上涨、曝光被稀释</td><td>评估 ROI 后决定是否跟价抢量</td></tr>
+            <tr><td>否词 / 关键词变动</td><td>是否误否定核心词、暂停了出单关键词</td><td>出单词被停</td><td>恢复关键词、复核否定词</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3><span class="tag">5.3</span>站外与关联流量</h3>
+      <div class="tw">
+        <table class="t-wide">
+          <thead><tr><th>排查项</th><th>说明</th><th>动作</th></tr></thead>
+          <tbody>
+            <tr><td>站外活动到期</td><td>Deal 站、红人 / 社媒推广结束，流量回落</td><td>属正常回落，评估是否续接</td></tr>
+            <tr><td>关联流量变化</td><td>"Frequently bought together"、"Compare with similar" 带来的关联曝光变化，或竞品把你从关联位挤掉</td><td>通过捆绑、A+ 关联、广告防守巩固关联位</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- §6 -->
+    <section class="sec" id="s6">
+      <div class="sec-head"><span class="sec-num">06</span><h2>第二层：转化率归因 <span class="dim dim--c">转化</span></h2></div>
+      <p class="note-inline">判断入口：<b>Sessions 正常甚至上升，但订单 / 转化下降</b>。按下表"从快到深"逐项排查，命中即验证。</p>
+      <div class="tw">
+        <table class="t-wide">
+          <thead><tr><th>顺序</th><th>排查项</th><th>看什么 / 怎么查</th><th>常用工具</th><th>判断信号</th><th>对应动作</th></tr></thead>
+          <tbody>
+            <tr><td><span class="ord">1</span></td><td>Buy Box（购物车）</td><td>是否丢失 Buy Box（影响最大、最该先查）</td><td>业务报告 Buy Box% / Keepa BuyBox 历史</td><td>Buy Box% 骤降、被跟卖抢占</td><td>抢回 Buy Box：查跟卖、补库存、调价 / 合规</td></tr>
+            <tr><td><span class="ord">2</span></td><td>价格竞争力</td><td>自己是否涨价？竞品是否降价 / 大促？</td><td>Keepa 价格历史 / 竞品监控</td><td>自己价格偏高、竞品明显更低</td><td>评估后跟价或补促销</td></tr>
+            <tr><td><span class="ord">3</span></td><td>评分 / 评论</td><td>是否新增差评？评分下降？Review 数异常减少（可能被删评）</td><td>Keepa 评论历史 / 前台</td><td>星级下滑、差评置顶、Review 骤减</td><td>处理差评、催评补评、排查删评原因</td></tr>
+            <tr><td><span class="ord">4</span></td><td>主图 / Listing 内容</td><td>主图、标题、五点、A+、视频是否被改或失效</td><td>后台版本 / 前台比对</td><td>主图被换、A+ 失效、内容被系统改写</td><td>恢复主图与文案、修复 A+</td></tr>
+            <tr><td><span class="ord">5</span></td><td>库存与配送</td><td>是否 Low stock、配送时效变长、FBA 转 FBM、Prime 标失效</td><td>库存后台 / 前台配送信息</td><td>显示"仅剩 X 件"、送达变慢、Prime 标消失</td><td>补货、恢复 FBA、修复配送时效</td></tr>
+            <tr><td><span class="ord">6</span></td><td>Coupon / 促销</td><td>之前的 Coupon、秒杀、Prime 专享折扣是否到期</td><td>促销后台</td><td>优惠到期后转化回落</td><td>视 ROI 决定是否续接优惠</td></tr>
+            <tr><td><span class="ord">7</span></td><td>竞品动作</td><td>新竞品入场、竞品升级 A+ / 视频、竞品大促或降价</td><td>竞品监控 / 类目榜</td><td>竞品明显更有吸引力</td><td>差异化卖点、跟促、优化视觉</td></tr>
+            <tr><td><span class="ord">8</span></td><td>季节 / 需求</td><td>是否进入品类淡季、需求自然回落</td><td>同比 / Google Trends</td><td>全品类转化同步走低</td><td>判为外部因素，调整预期（§9）</td></tr>
+            <tr><td><span class="ord">9</span></td><td>变体聚合</td><td>差评变体拖累整体、变体被拆分流权重</td><td>Keepa / 前台</td><td>某差评变体拉低整体转化</td><td>优化 / 下架问题变体、合并变体</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="call warn"><span class="ic">▲</span><div><b>Buy Box 丢失 + 断货 + 价格改错</b>是"转化骤降"最常见的三大元凶，务必优先排查。</div></div>
+    </section>
+
+    <!-- §7 -->
+    <section class="sec" id="s7">
+      <div class="sec-head"><span class="sec-num">07</span><h2>第三层：客单价归因 <span class="dim dim--a">客单价</span></h2></div>
+      <p class="note-inline">判断入口：<b>订单量基本没变，但销售额变了</b> → 是客单价在动。</p>
+      <div class="tw">
+        <table class="t-wide">
+          <thead><tr><th>排查项</th><th>看什么</th><th>判断信号</th><th>对应动作</th></tr></thead>
+          <tbody>
+            <tr><td>定价调整</td><td>是否改过价</td><td>单价变化直接带动客单价</td><td>按利润与排名目标校准定价</td></tr>
+            <tr><td>促销 / 优惠券深度</td><td>Coupon、秒杀折扣是否加深</td><td>折扣越深客单价越低</td><td>平衡"走量 vs 客单价"</td></tr>
+            <tr><td>变体销售结构</td><td>便宜变体是否卖得更多（结构性下移）</td><td>低价变体占比上升</td><td>引导流量到高值变体、调整变体定价</td></tr>
+            <tr><td>多件购买 / 捆绑</td><td>多件装、捆绑销售占比变化</td><td>单件占比上升拉低客单价</td><td>强化多件 / 捆绑的价格锚点</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- §8 广告归因 -->
+    <section class="sec" id="s8">
+      <div class="sec-head"><span class="sec-num">08</span><h2>广告归因（专章）</h2></div>
+      <p class="note-inline">判断入口：<b>广告数据异常</b>——广告销售额下降、曝光 / 点击骤降、CTR / CVR 走低、CPC 或 ACoS 飙升、花费激增却不出单。广告有自己的漏斗（曝光→点击→转化→销售额）和效率指标（ACoS）。先用下面公式<b>拆解</b>、锁定"漏在哪一层"，再对症下手；<b>不要一上来就大改竞价或整体停投</b>。</p>
+
+      <h3><span class="tag">8.1</span>广告核心拆解公式</h3>
+      <div class="formula">
+        <b>广告销售额</b><span class="op">=</span>曝光<span class="op">×</span>CTR<span class="op">×</span>广告CVR<span class="op">×</span>ASP(广告客单价)<br>
+        <b>ACoS</b><span class="op">=</span>广告花费<span class="op">÷</span>广告销售额<span class="op">=</span>CPC<span class="op">÷</span>(广告CVR<span class="op">×</span>ASP)<br>
+        <b>TACoS</b><span class="op">=</span>广告花费<span class="op">÷</span>店铺总销售额
+        <span class="cap">口径一致（与 §1.1 同理）：ASP 的分母要与"广告CVR 的分子"一致——都用"广告订单数"、或都用"广告销售件数"，上面这条恒等式才成立。别一个用订单、一个用件数。</span>
+      </div>
+
+      <h3><span class="tag">8.2</span>归因成熟度（判断广告前必看）</h3>
+      <div class="call warn"><span class="ic">▲</span><div><b>先看归因是否成熟。</b>亚马逊广告有归因窗口（SP 常见 7 天），<b>最近 1~3 天的广告订单会被系统低估</b>（很多单尚未回填）。用没成熟的数据判定"转化差 / 花钱没产出"并直接停词、停活动，是最常见的<b>误杀</b>。排查广告务必<b>留足窗口</b>，或对齐同样成熟度的周期再比。</div></div>
+
+      <h3><span class="tag">8.3</span>广告全漏斗排查表</h3>
+      <p class="note-inline">沿"曝光 → 点击 → 转化 → 销售额 → 效率(ACoS)"逐层定位。<b>"不得直接做"一列是护栏</b>，写的是这一步最容易犯、代价最大的<b>猛操作</b>，务必先规避。</p>
+      <div class="tw">
+        <table class="t-wide">
+          <thead><tr><th>异常</th><th>先查</th><th>再查</th><th>核心公式 / 证据</th><th>主要根因</th><th>建议动作</th><th>不得直接做（护栏）</th><th>验证指标</th></tr></thead>
+          <tbody>
+            <tr><td>广告销售额下降</td><td>曝光是否下降</td><td>CTR / 广告CVR / ASP 谁在掉</td><td>Ad Sales = 曝光×CTR×广告CVR×ASP</td><td>预算 / 竞价 / 资格 / 相关性 / 落地页 任一</td><td>先按"贡献最大"的因子下手</td><td>全账户统一降竞价</td><td>广告销售额 + 贡献利润恢复</td></tr>
+            <tr><td>曝光下降</td><td>预算是否早耗尽、活动是否在投</td><td>竞价、库存资格、搜索需求</td><td>曝光 ← 预算 × 竞价 × 资格</td><td>预算耗尽 / 活动暂停 / 竞价过低 / 不可投（断货、丢 Buy Box）</td><td>定位"活动→广告组→关键词"逐层查（细项见 §5.2）</td><td>不判断就直接给账户加预算</td><td>曝光、点击、利润</td></tr>
+            <tr><td>CTR 下降</td><td>搜索词与广告位结构</td><td>主图、价格、优惠、竞品</td><td>CTR = 点击 ÷ 曝光</td><td>相关性下降 / 视觉吸引力下降</td><td>否掉低相关词、复核主图 / 价格</td><td>一次改多个页面变量</td><td>CTR 与 CVR 同步改善</td></tr>
+            <tr><td>CPC 上升</td><td>竞价与广告位（Placement）是否改过</td><td>匹配方式与竞争强度</td><td>CPC = 花费 ÷ 点击</td><td>竞价过高 / 抢高位 / 竞争加剧</td><td>先降"低相关词、高位"竞价</td><td>全账户一刀切降竞价</td><td>CPC 下降且销量不过度损失</td></tr>
+            <tr><td>广告CVR 下降</td><td>归因是否成熟</td><td>搜索词意图、价格、配送、评价</td><td>广告CVR = 广告订单 ÷ 点击</td><td>低相关流量 / 落地页问题</td><td>处理无关词或修落地页</td><td>归因未成熟就停广告</td><td>广告CVR 与利润</td></tr>
+            <tr><td>ACoS 升高</td><td>是 CPC 涨还是 CVR / ASP 降</td><td>TACoS 与总贡献利润</td><td>ACoS = CPC ÷ (广告CVR×ASP)</td><td>点击变贵 / 转化变差 / 客单价降</td><td>按分解结果对症下手</td><td>只看 ACoS 停掉正增长的词或活动</td><td>ACoS / TACoS / 利润</td></tr>
+            <tr><td>花费激增无产出</td><td>高花费 0 出单的词 / 商品</td><td>归因成熟度与重复流量</td><td>花费 = 点击 × CPC</td><td>流量盲目扩张 / 竞价上涨 / 低相关</td><td>优先砍"浪费最大"的单元</td><td>整账户直接停投</td><td>浪费额下降、有效销售保留</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="call warn"><span class="ic">▲</span><div>广告最贵的错误往往不是"没优化"，而是"<b>猛操作</b>"——全账户降竞价、盲目加预算、一刀切停投、拿没成熟的数据停词。<b>先拆解、再小步、按贡献利润验证</b>，比拍脑袋大动作更快见效。</div></div>
+    </section>
+
+    <!-- §9 外部因素 -->
+    <section class="sec" id="s9">
+      <div class="sec-head"><span class="sec-num">09</span><h2>外部与系统性因素排查清单</h2></div>
+      <p class="note-inline">内部深挖前先过一遍（点击可勾选）：</p>
+      <ul class="checklist" id="checklist">
+        <li><span class="box"></span><span class="txt"><b>季节性</b>：是否进入品类淡季？去年同期是否同样低？</span></li>
+        <li><span class="box"></span><span class="txt"><b>大盘趋势</b>：整个品类搜索热度 / 销量是否同步下行？（Google Trends、品类榜）</span></li>
+        <li><span class="box"></span><span class="txt"><b>促销回落</b>：是否刚结束大促 / 活动，属正常回落？</span></li>
+        <li><span class="box"></span><span class="txt"><b>账户健康</b>：是否有 Policy 违规、绩效指标预警、批量 Listing 被降权？</span></li>
+        <li><span class="box"></span><span class="txt"><b>平台 / 前台故障</b>：亚马逊是否出现搜索、图片、Buy Box 等系统性异常？</span></li>
+        <li><span class="box"></span><span class="txt"><b>物流 / 仓储</b>：是否批量断货、入仓延迟、IPI 过低触发库容限制？</span></li>
+        <li><span class="box"></span><span class="txt"><b>政策 / 合规</b>：类目规则、审核政策、广告政策是否有新变化？</span></li>
+        <li><span class="box"></span><span class="txt"><b>竞争格局</b>：是否有新玩家集中入场、行业价格战、头部大促抢量？</span></li>
+      </ul>
+      <div class="call"><span class="ic">›</span><div>只要命中其中一条外部因素，务必先评估其影响权重，再决定是否继续做内部优化，避免"内卷式无效努力"。</div></div>
+    </section>
+
+    <!-- §10 -->
+    <section class="sec" id="s10">
+      <div class="sec-head"><span class="sec-num">10</span><h2>常见场景速查表（Cheat Sheet）</h2></div>
+      <div class="tw">
+        <table class="t-wide">
+          <thead><tr><th>现象</th><th>最先怀疑（按概率排序）</th><th>首查动作</th></tr></thead>
+          <tbody>
+            <tr><td>销量断崖式骤降</td><td>断货 → Buy Box 丢失 → 广告暂停/超预算 → Listing 下架 → 价格改错</td><td>查库存、Buy Box%、广告状态、Listing 状态</td></tr>
+            <tr><td>销量缓慢下滑</td><td>自然排名下滑 → 评分累积走低 → 竞争加剧 → 季节性</td><td>查关键词排名、评分走势、竞品动态、同比</td></tr>
+            <tr><td>流量掉但转化正常</td><td>自然排名 / BSR 下滑、广告预算或竞价、大盘季节</td><td>拆自然 vs 广告 Sessions，查排名与广告</td></tr>
+            <tr><td>流量正常但转化掉</td><td>Buy Box 丢失 → 价格 → 新差评 → 主图/Listing 变化 → Coupon 到期</td><td>按 §6 顺序逐项排查</td></tr>
+            <tr><td>ACOS 突然飙升</td><td>转化下降（分母变小）、CPC 上涨、竞价/预算调整、误改广告结构</td><td>先看是转化掉还是 CPC 涨，再定位</td></tr>
+            <tr><td>广告有曝光没点击</td><td>主图 / 价格 / 评分吸引力下降、广告位变差</td><td>查主图、价格、评分、广告位报告</td></tr>
+            <tr><td>广告有点击不出单</td><td>落地页转化差：价格、Buy Box、评论、库存配送</td><td>查 §6 转化各项</td></tr>
+            <tr><td>订单没变销售额变</td><td>客单价：定价、促销深度、变体结构</td><td>查 §7</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- §11 -->
+    <section class="sec" id="s11">
+      <div class="sec-head"><span class="sec-num">11</span><h2>新人高频误区（避坑）</h2></div>
+      <ol class="steps">
+        <li><b>不控制变量就下结论</b>——拿促销日和平常日比，把"回落"当"下滑"。</li>
+        <li><b>只看单一指标</b>——只盯销量不拆三维，永远找不到根因。</li>
+        <li><b>先内后外，白忙一场</b>——不先排除季节 / 大盘 / 系统，闷头改 Listing。</li>
+        <li><b>忽略"突降 vs 缓降"分流</b>——用查缓降的方法去查突降，绕远路。</li>
+        <li><b>漏查 Buy Box 和库存</b>——转化骤降十有八九与这两项相关，却最常被忽略。</li>
+        <li><b>把相关当因果</b>——"改了主图后销量涨了"≠ 主图带来的，可能同期竞品断货。</li>
+        <li><b>不留归因记录</b>——同样的坑反复踩，经验无法沉淀（务必填附录 D）。</li>
+        <li><b>过度频繁调整</b>——一天内反复改价改竞价，数据被搅乱，无法归因。</li>
+        <li><b>广告没等归因成熟就下结论</b>——拿被低估的近 1~3 天数据去停词、停活动，误杀正常广告（见 §8.2）。</li>
+        <li><b>只盯 ACoS、不看利润与 TACoS</b>——为压低 ACoS 砍掉正在放量、实则盈利的关键词。</li>
+      </ol>
+    </section>
+
+    <!-- §12 目标规划 -->
+    <section class="sec" id="s12">
+      <div class="sec-head"><span class="sec-num">12</span><h2>目标规划与反向拆解（把公式倒过来用）</h2></div>
+      <p class="note-inline">前面各章都是"倒推"——销售额掉了，回到公式找是哪一环出问题。同一个公式也能<b>正着用</b>：把每日目标销售额，层层拆成可执行的运营目标（要多少流量、其中自然多少 / 广告多少、广告要多少点击、每天预算多少）。新人照这个链条，就能把"我想做到 XX 单"翻译成"今天该干到什么程度"。</p>
+
+      <h3><span class="tag">12.1</span>拆解链条</h3>
+      <p class="note-inline">由"销量 = 流量 × 转化率"和"销售额 = 销量 × 客单价"倒推。<b>关键：自然和广告的转化率通常差不少</b>（自然流量意图更强、往往转化更高），两个渠道要<b>各用各的转化率</b>——按流量占比加权成"综合转化率"，再反推总流量。</p>
+      <div class="schematic">
+        <div class="sch-cap">target&nbsp;·&nbsp;reverse&nbsp;breakdown</div>
+<pre>目标日销售额 ÷ 客单价(ASP) = 目标销量 U（件 / 天）
+
+综合转化率 = 广告占比 × 广告CVR + (1 − 广告占比) × 自然CVR
+总流量 T   = U ÷ 综合转化率（Sessions / 天）
+   ├─ 广告流量(点击) = T × 广告占比
+   └─ 自然流量       = T × (1 − 广告占比)   ← 靠排名 / 自然位达成
+
+广告销量 = 广告点击 × 广告CVR
+自然销量 = 自然流量 × 自然CVR   （相加 = U，自洽）
+广告日预算 = 广告点击 × CPC
+效率校验：ACoS = 广告预算 ÷ 广告销售额 ；TACoS = 广告预算 ÷ 目标日销售额</pre>
+      </div>
+      <p class="note-inline" style="color:var(--muted); font-size:13px;">若两渠道转化率相同，"综合转化率"就退化成同一个数——单一转化率只是它的特例。这里把"广告流量"近似等于"广告点击数"（一次广告点击 ≈ 一次广告 Session）。</p>
+
+      <h3><span class="tag">12.2</span>一个完整例子</h3>
+      <p class="note-inline">假设：目标日销售额 $1,250、客单价 $25、<b>自然 CVR 12%、广告 CVR 8%</b>、广告流量占比 50%、CPC $0.20。</p>
+      <div class="tw">
+        <table class="t-wide">
+          <thead><tr><th>步骤</th><th>计算</th><th>结果</th></tr></thead>
+          <tbody>
+            <tr><td>① 目标销量</td><td>1,250 ÷ 25</td><td><b>50 单 / 天</b></td></tr>
+            <tr><td>② 综合转化率</td><td>50%×8%(广告) + 50%×12%(自然)</td><td><b>10%</b></td></tr>
+            <tr><td>③ 目标流量</td><td>50 ÷ 10%</td><td><b>500 Sessions / 天</b></td></tr>
+            <tr><td>④ 广告 / 自然流量</td><td>500×50% ； 500×50%</td><td>广告 <b>250</b> ／ 自然 <b>250</b></td></tr>
+            <tr><td>⑤ 广告 / 自然销量</td><td>250×8% ； 250×12%</td><td>广告 <b>20 单</b> ／ 自然 <b>30 单</b>（合计 50 ✓）</td></tr>
+            <tr><td>⑥ 广告日预算</td><td>250 × $0.20</td><td><b>$50 / 天</b></td></tr>
+            <tr><td>⑦ 效率校验</td><td>50 ÷ $500（广告销售额）；50 ÷ 1,250</td><td><b>ACoS 10% / TACoS 4%</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note-inline"><b>解读：</b>广告和自然各占一半流量（各 250 访客），但广告转化（8%）低于自然（12%），所以同样多的访客，广告只贡献 20 单、自然贡献 30 单。要拿到目标，广告要么多引流、要么提转化。广告日预算 $50，ACoS 10%、TACoS 4%。这正说明<b>用一个混合转化率去套广告会失真——分开算才准</b>。</p>
+
+      <h3><span class="tag">12.3</span>交互计算器（填数即算）</h3>
+      <p class="note-inline">自然、广告转化率<b>分开填</b>；再填 <b>TACOS 目标</b>，还会算出预算天花板与"达标 / 超标"。改动任一参数，下面结果实时更新，默认值就是上面的例子。</p>
+      <div class="calc">
+        <div class="calc-grid">
+          <div class="calc-field"><label>目标日销售额（$）</label><input id="c_rev" type="number" min="0" step="50" value="1250"></div>
+          <div class="calc-field"><label>客单价 ASP（$）</label><input id="c_asp" type="number" min="0" step="1" value="25"></div>
+          <div class="calc-field"><label>自然转化率 CVR（%）</label><input id="c_cvr_org" type="number" min="0" step="0.5" value="12"></div>
+          <div class="calc-field"><label>广告转化率 CVR（%）</label><input id="c_cvr_ad" type="number" min="0" step="0.5" value="8"></div>
+          <div class="calc-field"><label>广告流量占比（%）</label><input id="c_adshare" type="number" min="0" max="100" step="5" value="50"></div>
+          <div class="calc-field"><label>平均 CPC（$）</label><input id="c_cpc" type="number" min="0" step="0.05" value="0.20"></div>
+          <div class="calc-field"><label>TACOS 目标（%）</label><input id="c_tacos" type="number" min="0" step="0.5" value="6"></div>
+        </div>
+        <div class="calc-out">
+          <div class="calc-row"><span>目标销量</span><span class="calc-val" id="o_units">—</span></div>
+          <div class="calc-row"><span>综合转化率（流量加权）</span><span class="calc-val" id="o_blend">—</span></div>
+          <div class="calc-row"><span>目标流量（总 Sessions）</span><span class="calc-val" id="o_traffic">—</span></div>
+          <div class="calc-row"><span>· 自然流量 → 自然销量</span><span class="calc-val" id="o_organic">—</span></div>
+          <div class="calc-row"><span>· 广告点击 → 广告销量</span><span class="calc-val" id="o_clicks">—</span></div>
+          <div class="calc-row hl"><span>广告日预算（需要）</span><span class="calc-val" id="o_budget">—</span></div>
+          <div class="calc-row"><span>广告销售额</span><span class="calc-val" id="o_adsales">—</span></div>
+          <div class="calc-row"><span>实际 ACoS / TACoS</span><span class="calc-val" id="o_acos">—</span></div>
+          <div class="calc-row"><span>预算天花板（TACOS目标 × 销售额）</span><span class="calc-val" id="o_ceiling">—</span></div>
+          <div class="calc-row"><span>达标判断</span><span class="calc-val" id="o_verdict">—</span></div>
+        </div>
+        <div class="calc-warn" id="c_warn"></div>
+      </div>
+
+      <div class="call warn"><span class="ic">▲</span><div><b>前提与局限（务必知道）</b>：① 自然 CVR、广告 CVR 要用你自己的<b>历史真实数据</b>，别拍脑袋——两者差异越大，分开算越关键。② "广告流量 ≈ 广告点击"是近似；CVR、CPC、客单价都会波动，参数要定期校准。③ 这仍是<b>初步参考</b>的简化模型（没区分不同广告类型、不同词的转化差异）。④ 别只算流量和预算：算完务必回核<b>贡献利润</b>（售价 − 成本 − 亚马逊费用 − 广告花费），确认这样投还赚钱（见 §8、附录 C"贡献利润"）。</div></div>
+      <h3><span class="tag">12.4</span>从 TACOS 目标定预算天花板（自上而下）</h3>
+      <p class="note-inline">设广告预算有两条路，<b>一起用才完整</b>：</p>
+      <p class="note-inline"><b>① 自下而上（单量法，§12.1–12.3）：</b>要卖多少 → 倒推需要多少点击、多少预算，得到"<b>需要的预算</b>"。<br>
+      <b>② 自上而下（TACOS 法）：</b>广告整体效率不能超标 → 得到"<b>预算天花板</b>"。</p>
+      <div class="formula">
+        <b>广告预算天花板</b><span class="op">=</span>TACOS目标<span class="op">×</span>店铺目标总销售额
+        <span class="cap">想把整体广告效率控制在某个 TACOS，广告总花费就不能超过这个数；再按各 ASIN 的目标销量（或目标广告销售额）占比分下去，就是每个品的日预算。</span>
+      </div>
+      <p class="note-inline"><b>两条对齐，才是关键：</b></p>
+      <div class="call"><span class="ic">›</span><div><b>需要的预算 ≤ 天花板</b> → 目标可行，按需要的投，实际 TACOS 会低于目标（有余量）。<br><b>需要的预算 &gt; 天花板</b> → 销量目标和效率目标打架，只能三选一或组合：<b>提转化率</b>（最优先，量和效率一起改善）／<b>降 CPC</b>／放宽销量目标或 TACOS 目标。</div></div>
+
+      <p class="note-inline" style="color:var(--muted); font-size:13px;">§12.3 的计算器已内置这个判断：填入 TACOS 目标，就会算出预算天花板，并直接标出"达标 / 超标"。</p>
+
+      <h3><span class="tag">12.5</span>现状离目标差多少？先调哪里</h3>
+      <p class="note-inline">拿"现有广告数据"和上面的目标逐项比，按下面顺序找突破口——<b>不要眉毛胡子一把抓</b>。</p>
+      <p class="note-inline"><b>第 1 步 · 先看可行性。</b>把"单量法需要的预算"和"TACOS 天花板"放一起：需要 &gt; 天花板 → 先解决效率（转化 / CPC），别急着加预算。</p>
+      <p class="note-inline"><b>第 2 步 · 定位卡在哪一环</b>（现状 vs 目标，沿漏斗逐项比）：</p>
+      <div class="tw">
+        <table class="t-wide">
+          <thead><tr><th>现状低于目标的环节</th><th>先查什么</th></tr></thead>
+          <tbody>
+            <tr><td>曝光不足</td><td>竞价、预算、投放资格（断货 / 丢 Buy Box）</td></tr>
+            <tr><td>CTR 偏低</td><td>主图、相关性、广告位结构</td></tr>
+            <tr><td>转化率偏低</td><td>落地页、价格、评价、低相关流量</td></tr>
+            <tr><td>CPC 偏高</td><td>竞价、抢高位、竞争、相关性（拉低质量得分）</td></tr>
+            <tr><td>出单够但花超（TACOS / ACoS 高）</td><td>是效率问题、不是加量问题 —— 回到转化 / CPC</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note-inline"><b>第 3 步 · 调整优先级</b>（按杠杆从大到小，先动杠杆大的）：</p>
+      <div class="schematic">
+        <div class="sch-cap">fix&nbsp;order&nbsp;·&nbsp;highest&nbsp;leverage&nbsp;first</div>
+<pre>① 转化率 CVR ── 最高杠杆：出更多单 + TACOS/ACoS 同时下降（改落地页 / 价格 / 否低相关词）
+② CPC        ── 降每单成本、给预算腾空间（降高位·低相关竞价、提相关性拿更低 CPC）
+③ 曝光 / CTR ── 转化和 CPC 达标后，再靠它放量（合理加曝光、提竞价、优化主图）
+④ 预算       ── 最后一步：单位经济算得过来、且没超 TACOS 天花板，才放大预算冲量</pre>
+      </div>
+      <div class="call warn"><span class="ic">▲</span><div><b>护栏：效率没达标前，不要盲目加预算。</b>TACOS / ACoS 已经超标还加钱，只是把钱烧得更快。顺序记住——<b>先转化、再 CPC、再曝光、最后预算</b>，每一步都拿 TACOS 天花板当红线。</div></div>
+    </section>
+
+    <!-- Appendix A -->
+    <section class="sec" id="sA">
+      <div class="sec-head"><span class="sec-num appx">A</span><h2>附录 A · 数据源清单</h2></div>
+      <div class="tw">
+        <table class="t-wide">
+          <thead><tr><th>用途</th><th>数据源</th></tr></thead>
+          <tbody>
+            <tr><td>流量 / 转化 / Buy Box / 订单</td><td>业务报告 → 详情页销售和流量（按子商品）</td></tr>
+            <tr><td>广告表现</td><td>广告报告：搜索词、广告位、活动 / 广告组 / 关键词报告；搜索顶部展示份额</td></tr>
+            <tr><td>搜索词与市场</td><td>品牌分析：搜索词表现(SQP)、热门搜索词、关联购买、复购</td></tr>
+            <tr><td>账户 / Listing 健康</td><td>账户健康、Listing 状态、绩效通知</td></tr>
+            <tr><td>库存</td><td>FBA 库存、补货、IPI</td></tr>
+            <tr><td>价格 / BSR / BuyBox / 评论历史</td><td>Keepa（做归因极其好用）</td></tr>
+            <tr><td>关键词排名 / 竞品</td><td>Helium10（Cerebro / Magnet / Market Tracker）、卖家精灵、Jungle Scout</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Appendix B -->
+    <section class="sec" id="sB">
+      <div class="sec-head"><span class="sec-num appx">B</span><h2>附录 B · 关键指标与参考阈值</h2></div>
+      <div class="call warn"><span class="ic">▲</span><div>以下为<b>参考经验值，务必按自己类目、体量重新校准</b>，不同品类波动阈值差异很大。</div></div>
+      <div class="tw">
+        <table class="t-wide">
+          <thead><tr><th>指标</th><th>参考关注线</th></tr></thead>
+          <tbody>
+            <tr><td>转化率(CVR)环比波动</td><td>剔除促销后，波动 &gt; 15%~20% 值得排查</td></tr>
+            <tr><td>Sessions 环比波动</td><td>剔除周末效应后，波动 &gt; 15%~20% 值得排查</td></tr>
+            <tr><td>Buy Box%</td><td>低于 90%（或掉出常态区间）立即排查</td></tr>
+            <tr><td>核心关键词排名</td><td>跌出首页、或较常态下滑 &gt; 10 位</td></tr>
+            <tr><td>BSR</td><td>掉出常态区间、或跌出小类前列</td></tr>
+            <tr><td>评分</td><td>星级下滑 0.1~0.2，或出现置顶差评</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Appendix C -->
+    <section class="sec" id="sC">
+      <div class="sec-head"><span class="sec-num appx">C</span><h2>附录 C · 术语表</h2></div>
+      <div class="tw">
+        <table class="t-wide">
+          <thead><tr><th>术语</th><th>含义</th></tr></thead>
+          <tbody>
+            <tr><td>Sessions</td><td>独立访问会话数（约等于"访客数"）</td></tr>
+            <tr><td>CVR / Unit Session Percentage</td><td>转化率 = Units Ordered（已订购商品数量）÷ Sessions。注意分子是 Units Ordered，<b>不是</b> Total Order Items（订单商品数量）</td></tr>
+            <tr><td>AOV</td><td>客单价（件单价）= 销售额 ÷ Units Ordered，与 CVR 口径一致，保证恒等式成立</td></tr>
+            <tr><td>Buy Box</td><td>购物车按钮归属；丢失则转化大幅下降</td></tr>
+            <tr><td>BSR</td><td>Best Seller Rank，品类销量排名</td></tr>
+            <tr><td>ACOS</td><td>广告花费 ÷ 广告销售额；衡量广告效率</td></tr>
+            <tr><td>Top-of-Search IS</td><td>搜索顶部展示份额，反映广告位竞争力</td></tr>
+            <tr><td>SQP</td><td>Search Query Performance，搜索词表现（品牌分析）</td></tr>
+            <tr><td>IPI</td><td>库存绩效指标，过低会触发库容限制</td></tr>
+            <tr><td>CTR</td><td>广告点击率 = 广告点击 ÷ 广告曝光；反映主图 / 标题 / 价格的吸引力</td></tr>
+            <tr><td>CPC</td><td>单次点击花费 = 广告花费 ÷ 点击；受竞价与竞争影响</td></tr>
+            <tr><td>广告 CVR</td><td>广告转化率 = 广告订单 ÷ 广告点击；口径需与 ASP 一致</td></tr>
+            <tr><td>ASP</td><td>广告客单价 = 广告销售额 ÷ 广告订单（或件数）；口径与广告 CVR 对齐</td></tr>
+            <tr><td>TACoS</td><td>总广告成本占比 = 广告花费 ÷ 店铺总销售额；衡量整体广告依赖度</td></tr>
+            <tr><td>归因窗口 / 成熟度</td><td>广告订单回填的时间窗（SP 常见 7 天）；近几天数据被低估，未成熟不可下结论</td></tr>
+            <tr><td>贡献利润</td><td>售价 − 成本 − 亚马逊费用 − 广告花费；判断某动作是否真赚钱的最终标尺</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Appendix D -->
+    <section class="sec" id="sD">
+      <div class="sec-head"><span class="sec-num appx">D</span><h2>附录 D · 归因结论记录模板</h2></div>
+      <p class="note-inline">每次排查后必填，用于沉淀（右上角可一键复制）：</p>
+      <div class="template">
+        <button class="copy-btn" id="copyTpl">复制模板</button>
+        <pre id="tplText"><span class="lbl">【归因记录】</span>
+日期：
+对象（店铺 / ASIN）：
+异常现象（含具体数据，环比 / 同比）：
+变化形态：□ 突降　□ 缓降
+影响范围：□ 单品　□ 多品 / 全店
+排除的外部因素：
+定位维度：□ 流量　□ 转化　□ 客单价（可多选）
+根因结论：
+证据 / 数据支撑：
+采取动作：
+效果复盘（3~7 天后回填）：
+经验沉淀（下次如何更快定位）：</pre>
+      </div>
+
+      <div class="footer-note">
+        本 SOP 为通用框架，落地时请结合自身品类特性、店铺阶段与团队工具补充细化，并定期迭代版本。<br>
+        版本 v1.0 · 维护人 Wynne · 更新日期 2026/7/6
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var sidebar = document.getElementById('sidebar');
+  var overlay = document.getElementById('overlay');
+  var menuBtn = document.getElementById('menuBtn');
+  var navItems = Array.prototype.slice.call(document.querySelectorAll('.nav-item'));
+  var sections = navItems.map(function(a){ return document.getElementById(a.getAttribute('href').slice(1)); });
+  var progress = document.getElementById('progress');
+
+  /* ---- scroll progress ---- */
+  var ticking = false;
+  function updateProgress(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    var pct = max > 0 ? (h.scrollTop / max) * 100 : 0;
+    progress.style.width = pct.toFixed(2) + '%';
+    ticking = false;
+  }
+  window.addEventListener('scroll', function(){
+    if(!ticking){ window.requestAnimationFrame(updateProgress); ticking = true; }
+  }, {passive:true});
+  updateProgress();
+
+  /* ---- active section via IntersectionObserver ---- */
+  var current = null;
+  function setActive(id){
+    if(id === current) return;
+    current = id;
+    navItems.forEach(function(a){
+      a.classList.toggle('active', a.getAttribute('href') === '#' + id);
+    });
+  }
+  if('IntersectionObserver' in window){
+    var visible = {};
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if(e.isIntersecting){ visible[e.target.id] = e.intersectionRatio; }
+        else { delete visible[e.target.id]; }
+      });
+      // pick topmost visible section
+      var best = null, bestTop = Infinity;
+      sections.forEach(function(s){
+        if(s && visible[s.id] !== undefined){
+          var top = s.getBoundingClientRect().top;
+          if(top < bestTop){ bestTop = top; best = s.id; }
+        }
+      });
+      if(best) setActive(best);
+    }, {rootMargin:'-72px 0px -55% 0px', threshold:[0,0.1,0.5,1]});
+    sections.forEach(function(s){ if(s) io.observe(s); });
+  }
+
+  /* ---- mobile drawer ---- */
+  function openNav(){ sidebar.classList.add('open'); overlay.classList.add('show'); }
+  function closeNav(){ sidebar.classList.remove('open'); overlay.classList.remove('show'); }
+  menuBtn && menuBtn.addEventListener('click', openNav);
+  overlay.addEventListener('click', closeNav);
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeNav(); });
+  navItems.forEach(function(a){
+    a.addEventListener('click', function(){
+      if(window.matchMedia('(max-width:900px)').matches) closeNav();
+    });
+  });
+
+  /* ---- checklist toggle ---- */
+  var checklist = document.getElementById('checklist');
+  checklist && checklist.addEventListener('click', function(e){
+    var li = e.target.closest('li');
+    if(li) li.classList.toggle('done');
+  });
+
+  /* ---- copy template ---- */
+  var copyBtn = document.getElementById('copyTpl');
+  var tpl = document.getElementById('tplText');
+  copyBtn && copyBtn.addEventListener('click', function(){
+    var text = tpl.innerText;
+    var done = function(){ copyBtn.textContent = '已复制 ✓'; setTimeout(function(){ copyBtn.textContent = '复制模板'; }, 1600); };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done).catch(fallback);
+    } else { fallback(); }
+    function fallback(){
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try{ document.execCommand('copy'); done(); }catch(err){}
+      document.body.removeChild(ta);
+    }
+  });
+
+  /* ---- §12 target planner ---- */
+  (function(){
+    var rev = document.getElementById('c_rev');
+    if(!rev) return;
+    var asp = document.getElementById('c_asp'),
+        cvrOrgEl = document.getElementById('c_cvr_org'),
+        cvrAdEl = document.getElementById('c_cvr_ad'),
+        shareEl = document.getElementById('c_adshare'),
+        cpcEl = document.getElementById('c_cpc'),
+        tacosEl = document.getElementById('c_tacos');
+    var warnBox = document.getElementById('c_warn');
+    var o = {
+      units:  document.getElementById('o_units'),
+      blend:  document.getElementById('o_blend'),
+      traffic:document.getElementById('o_traffic'),
+      organic:document.getElementById('o_organic'),
+      clicks: document.getElementById('o_clicks'),
+      budget: document.getElementById('o_budget'),
+      adsales:document.getElementById('o_adsales'),
+      acos:   document.getElementById('o_acos'),
+      ceiling:document.getElementById('o_ceiling'),
+      verdict:document.getElementById('o_verdict')
+    };
+    function n(el){ var v = parseFloat(el.value); return isFinite(v) ? v : 0; }
+    function f(x, d){ return isFinite(x) ? x.toLocaleString('en-US', {minimumFractionDigits:d||0, maximumFractionDigits:d||0}) : '—'; }
+    function compute(){
+      var R = n(rev), A = n(asp), Cad = n(cvrAdEl)/100, Corg = n(cvrOrgEl)/100, S = n(shareEl)/100, P = n(cpcEl), Tgt = n(tacosEl)/100;
+      var w = [];
+      if(A <= 0) w.push('客单价需大于 0');
+      if(S > 1)  w.push('广告流量占比不应超过 100%');
+      var blended = S * Cad + (1 - S) * Corg;   // 按流量占比加权的综合转化率
+      if(blended <= 0) w.push('自然 / 广告转化率需大于 0');
+      var units   = A > 0 ? R / A : NaN;
+      var traffic = blended > 0 ? units / blended : NaN;
+      var clicks  = traffic * S;
+      var organic = traffic - clicks;
+      var adUnits = clicks * Cad;
+      var orgUnits= organic * Corg;
+      var budget  = clicks * P;
+      var adSales = adUnits * A;
+      var acos    = adSales > 0 ? budget / adSales : NaN;
+      var tacos   = R > 0 ? budget / R : NaN;
+      var ceiling = Tgt > 0 ? Tgt * R : NaN;    // 预算天花板 = TACOS目标 × 目标销售额
+      o.units.textContent   = isFinite(units)   ? f(units,0)   + ' 单/天' : '—';
+      o.blend.textContent   = isFinite(blended) ? f(blended*100,1) + '%' : '—';
+      o.traffic.textContent = isFinite(traffic) ? f(traffic,0) + ' Sessions/天' : '—';
+      o.organic.textContent = (isFinite(organic)&&isFinite(orgUnits)) ? f(organic,0) + ' Sessions → ' + f(orgUnits,0) + ' 单' : '—';
+      o.clicks.textContent  = (isFinite(clicks)&&isFinite(adUnits))   ? f(clicks,0)  + ' 点击 → ' + f(adUnits,0) + ' 单' : '—';
+      o.budget.textContent  = isFinite(budget)  ? '$' + f(budget,0) + '/天' : '—';
+      o.adsales.textContent = isFinite(adSales) ? '$' + f(adSales,0) + '/天' : '—';
+      o.acos.textContent    = (isFinite(acos) && isFinite(tacos)) ? 'ACoS ' + f(acos*100,1) + '% / TACoS ' + f(tacos*100,1) + '%' : '—';
+      o.ceiling.textContent = isFinite(ceiling) ? '$' + f(ceiling,0) + '/天' : '—';
+      if(isFinite(budget) && isFinite(ceiling) && ceiling > 0){
+        if(budget <= ceiling){
+          o.verdict.textContent = '达标 · 余量 $' + f(ceiling - budget, 0) + '/天';
+          o.verdict.style.color = '#4FD6C9';
+        } else {
+          o.verdict.textContent = '超标 $' + f(budget - ceiling, 0) + '/天 · 需提效率或松目标';
+          o.verdict.style.color = '#FF9B85';
+        }
+      } else {
+        o.verdict.textContent = '—';
+        o.verdict.style.color = '';
+      }
+      warnBox.textContent = w.length ? '⚠️ ' + w.join('；') : '';
+    }
+    [rev, asp, cvrOrgEl, cvrAdEl, shareEl, cpcEl, tacosEl].forEach(function(el){ el.addEventListener('input', compute); });
+    compute();
+  })();
+})();
+</script>
+</body>
+</html>
